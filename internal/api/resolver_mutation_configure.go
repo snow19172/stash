@@ -98,6 +98,26 @@ func (r *mutationResolver) ConfigureGeneral(ctx context.Context, input ConfigGen
 	// #4709 - allow stash paths even if they do not exist, so that users may configure stash
 	// for disconnected drives or network storage.
 	existingPaths := c.GetStashPaths()
+	if input.AutoIdentifyLibraries != nil {
+		stashPaths := make([]string, 0)
+		if input.Stashes != nil {
+			for _, stash := range input.Stashes {
+				if stash != nil {
+					stashPaths = append(stashPaths, stash.Path)
+				}
+			}
+		} else {
+			for _, stash := range existingPaths {
+				if stash != nil {
+					stashPaths = append(stashPaths, stash.Path)
+				}
+			}
+		}
+		if err := validateAutoIdentifyLibraries(input.AutoIdentifyLibraries, stashPaths); err != nil {
+			return makeConfigGeneralResult(), err
+		}
+	}
+
 	refreshFileWatcher := false
 	if input.Stashes != nil {
 		if len(input.Stashes) != len(existingPaths) {
@@ -140,9 +160,6 @@ func (r *mutationResolver) ConfigureGeneral(ctx context.Context, input ConfigGen
 		refreshFileWatcher = true
 	}
 	if input.AutoIdentifyLibraries != nil {
-		if err := validateAutoIdentifyLibraries(input.AutoIdentifyLibraries); err != nil {
-			return makeConfigGeneralResult(), err
-		}
 		c.SetInterface(config.AutoIdentifyLibraries, input.AutoIdentifyLibraries)
 	}
 
@@ -540,22 +557,25 @@ func autoScanConfigurationChanged(old, next []*config.AutoIdentifyLibraryConfig)
 	return false
 }
 
-func validateAutoIdentifyLibraries(libraries []*config.AutoIdentifyLibraryConfig) error {
+func validateAutoIdentifyLibraries(libraries []*config.AutoIdentifyLibraryConfig, stashPaths []string) error {
 	paths := make(map[string]bool, len(libraries))
 	for _, library := range libraries {
 		if library == nil || strings.TrimSpace(library.Path) == "" {
-			return errors.New("auto-identification library path must not be empty")
+			return errors.New("auto-identification path must not be empty")
 		}
 		path := filepath.Clean(library.Path)
 		if paths[path] {
-			return fmt.Errorf("duplicate auto-identification configuration for library path %q", library.Path)
+			return fmt.Errorf("duplicate auto-identification configuration for path %q", library.Path)
 		}
 		paths[path] = true
+		if !fsutil.IsPathInDirs(stashPaths, path) {
+			return fmt.Errorf("auto-identification path %q must be within a configured library", library.Path)
+		}
 
 		sources := make(map[string]bool, len(library.Sources))
 		for _, source := range library.Sources {
 			if source == nil || source.Source == nil {
-				return fmt.Errorf("auto-identification source for library path %q is required", library.Path)
+				return fmt.Errorf("auto-identification source for path %q is required", library.Path)
 			}
 			input := source.Source
 			count := 0
@@ -571,15 +591,15 @@ func validateAutoIdentifyLibraries(libraries []*config.AutoIdentifyLibraryConfig
 			if input.StashBoxIndex != nil {
 				count++
 				if *input.StashBoxIndex < 0 {
-					return fmt.Errorf("invalid Stash-Box index %d for library path %q", *input.StashBoxIndex, library.Path)
+					return fmt.Errorf("invalid Stash-Box index %d for path %q", *input.StashBoxIndex, library.Path)
 				}
 				key = fmt.Sprintf("stashbox-index:%d", *input.StashBoxIndex)
 			}
 			if count != 1 {
-				return fmt.Errorf("auto-identification source for library path %q must specify exactly one scraper or Stash-Box", library.Path)
+				return fmt.Errorf("auto-identification source for path %q must specify exactly one scraper or Stash-Box", library.Path)
 			}
 			if sources[key] {
-				return fmt.Errorf("duplicate auto-identification source %q for library path %q", key, library.Path)
+				return fmt.Errorf("duplicate auto-identification source %q for path %q", key, library.Path)
 			}
 			sources[key] = true
 		}

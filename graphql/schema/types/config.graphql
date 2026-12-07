@@ -68,7 +68,7 @@ enum BlobsStorageType {
 input ConfigGeneralInput {
   "Array of file paths to content"
   stashes: [StashConfigInput!]
-  "Automatic scanning and identification settings for each library path"
+  "Automatic scanning and identification settings for each configured path within a library"
   autoIdentifyLibraries: [AutoIdentifyLibraryConfigInput!]
   "Path to the SQLite database"
   databasePath: String

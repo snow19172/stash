@@ -65,15 +65,13 @@ func (s *Manager) RefreshFileWatcher() {
 
 	s.stopFileWatcherLocked()
 	var roots []string
-	for _, root := range s.Config.GetStashPaths() {
-		if root == nil {
+	stashPaths := s.Config.GetStashPaths()
+	for _, rule := range s.Config.GetAutoIdentifyLibraries() {
+		if rule == nil || !rule.AutoScan {
 			continue
 		}
-		for _, library := range s.Config.GetAutoIdentifyLibraries() {
-			if library != nil && library.AutoScan && filepath.Clean(library.Path) == filepath.Clean(root.Path) {
-				roots = append(roots, root.Path)
-				break
-			}
+		if stashPaths.GetStashFromDirPath(rule.Path) != nil {
+			roots = append(roots, rule.Path)
 		}
 	}
 	if len(roots) == 0 {
@@ -82,21 +80,21 @@ func (s *Manager) RefreshFileWatcher() {
 
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
-		logger.Errorf("could not create library file watcher: %v", err)
+		logger.Errorf("could not create auto-scan file watcher: %v", err)
 		return
 	}
 
 	var watchedRoots []string
 	for _, root := range roots {
 		if err := watcher.Add(root); err != nil {
-			logger.Warnf("could not watch library path %q: %v", root, err)
+			logger.Warnf("could not watch auto-scan path %q: %v", root, err)
 			continue
 		}
 		watchedRoots = append(watchedRoots, root)
 	}
 	if len(watchedRoots) == 0 {
 		_ = watcher.Close()
-		logger.Warn("automatic scanning is enabled, but no library directories could be watched")
+		logger.Warn("automatic scanning is enabled, but no configured paths could be watched")
 		return
 	}
 
@@ -119,7 +117,7 @@ func (s *Manager) RefreshFileWatcher() {
 		fw.startWorker(ctx, func() {
 			directories := 0
 			if err := addWatchTreeContext(ctx, watcher, root, &directories); err != nil && !errors.Is(err, context.Canceled) {
-				logger.Warnf("could not watch library path %q: %v", root, err)
+				logger.Warnf("could not watch auto-scan path %q: %v", root, err)
 			}
 			if err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 				if err := ctx.Err(); err != nil {
@@ -140,12 +138,12 @@ func (s *Manager) RefreshFileWatcher() {
 				}
 				return nil
 			}); err != nil && !errors.Is(err, context.Canceled) {
-				logger.Warnf("could not reconcile files added while watching library path %q: %v", root, err)
+				logger.Warnf("could not reconcile files added while watching auto-scan path %q: %v", root, err)
 			}
-			logger.Infof("Registered %d directories under library path %q", directories, root)
+			logger.Infof("Registered %d directories under auto-scan path %q", directories, root)
 		})
 	}
-	logger.Infof("Started automatic scanning for %d library directories", len(watchedRoots))
+	logger.Infof("Started automatic scanning for %d configured paths", len(watchedRoots))
 }
 
 func (s *Manager) stopFileWatcher() {
@@ -163,7 +161,7 @@ func (s *Manager) stopFileWatcherLocked() {
 	s.fileWatcher = nil
 	fw.cancel()
 	if err := fw.watcher.Close(); err != nil {
-		logger.Warnf("error closing library file watcher: %v", err)
+		logger.Warnf("error closing auto-scan file watcher: %v", err)
 	}
 	<-fw.done
 	<-fw.scanDone
@@ -267,7 +265,7 @@ func (s *Manager) runFileWatcher(ctx context.Context, fw *fileWatcher) {
 			if !ok {
 				return
 			}
-			logger.Errorf("library file watcher error: %v", err)
+			logger.Errorf("auto-scan file watcher error: %v", err)
 		}
 	}
 }
@@ -547,16 +545,22 @@ func (s *Manager) autoIdentifyScannedFile(ctx context.Context, progress *job.Pro
 }
 
 func (s *Manager) autoIdentifyLibraryForPath(path string) *config.AutoIdentifyLibraryConfig {
-	library := s.Config.GetStashPaths().GetStashFromDirPath(filepath.Dir(path))
-	if library == nil {
-		return nil
-	}
-	for _, rule := range s.Config.GetAutoIdentifyLibraries() {
-		if rule != nil && rule.AutoIdentify && filepath.Clean(rule.Path) == filepath.Clean(library.Path) {
-			return rule
+	return autoIdentifyRuleForPath(s.Config.GetAutoIdentifyLibraries(), path)
+}
+
+func autoIdentifyRuleForPath(rules []*config.AutoIdentifyLibraryConfig, path string) *config.AutoIdentifyLibraryConfig {
+	var ret *config.AutoIdentifyLibraryConfig
+	longestPath := -1
+	for _, rule := range rules {
+		if rule == nil || !rule.AutoIdentify || !pathWithin(rule.Path, path) {
+			continue
+		}
+		if len(filepath.Clean(rule.Path)) > longestPath {
+			ret = rule
+			longestPath = len(filepath.Clean(rule.Path))
 		}
 	}
-	return nil
+	return ret
 }
 
 type autoIdentifyTarget struct {
@@ -571,19 +575,11 @@ func (s *Manager) autoIdentifyScanTargets(scanPaths []string) []autoIdentifyTarg
 		if library == nil || !library.AutoIdentify || len(library.Sources) == 0 {
 			continue
 		}
-
-		var configured bool
-		for _, stash := range stashPaths {
-			if stash != nil && filepath.Clean(stash.Path) == filepath.Clean(library.Path) {
-				configured = true
-				break
-			}
-		}
-		if !configured {
+		if stashPaths.GetStashFromDirPath(library.Path) == nil {
 			continue
 		}
 
-		paths := pathsForLibraryScan(scanPaths, library.Path)
+		paths := pathsForAutoIdentifyScan(scanPaths, library.Path)
 		if len(paths) > 0 {
 			ret = append(ret, autoIdentifyTarget{library: library, paths: paths})
 		}
@@ -591,13 +587,13 @@ func (s *Manager) autoIdentifyScanTargets(scanPaths []string) []autoIdentifyTarg
 	return ret
 }
 
-func pathsForLibraryScan(scanPaths []string, libraryPath string) []string {
-	libraryRoot, err := filepath.Abs(filepath.Clean(libraryPath))
+func pathsForAutoIdentifyScan(scanPaths []string, configuredPath string) []string {
+	configuredRoot, err := filepath.Abs(filepath.Clean(configuredPath))
 	if err != nil {
 		return nil
 	}
 	if len(scanPaths) == 0 {
-		return []string{libraryRoot}
+		return []string{configuredRoot}
 	}
 
 	var ret []string
@@ -610,10 +606,10 @@ func pathsForLibraryScan(scanPaths []string, libraryPath string) []string {
 			absScanPath = filepath.Dir(absScanPath)
 		}
 		switch {
-		case pathWithin(libraryRoot, absScanPath):
+		case pathWithin(configuredRoot, absScanPath):
 			ret = append(ret, absScanPath)
-		case pathWithin(absScanPath, libraryRoot):
-			ret = append(ret, libraryRoot)
+		case pathWithin(absScanPath, configuredRoot):
+			ret = append(ret, configuredRoot)
 		}
 	}
 	return ret
@@ -646,8 +642,7 @@ func (s *Manager) identifyScannedVideos(ctx context.Context, progress *job.Progr
 			if !inTarget {
 				continue
 			}
-			library := s.Config.GetStashPaths().GetStashFromDirPath(filepath.Dir(videoPath))
-			if library == nil || filepath.Clean(library.Path) != filepath.Clean(target.library.Path) {
+			if s.autoIdentifyLibraryForPath(videoPath) != target.library {
 				continue
 			}
 

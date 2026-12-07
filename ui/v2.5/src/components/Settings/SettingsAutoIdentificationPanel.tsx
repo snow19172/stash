@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Alert, Button, Collapse, Form, ListGroup } from "react-bootstrap";
-import { faCog } from "@fortawesome/free-solid-svg-icons";
+import { faCog, faFolderOpen } from "@fortawesome/free-solid-svg-icons";
 import { FormattedMessage, useIntl } from "react-intl";
 import * as GQL from "src/core/generated-graphql";
 import { useListSceneScrapers } from "src/core/StashService";
 import { Icon } from "src/components/Shared/Icon";
 import { IScraperSource } from "src/components/Dialogs/IdentifyDialog/constants";
 import { OptionsEditor } from "src/components/Dialogs/IdentifyDialog/Options";
+import { DirectorySelectionDialog } from "./Tasks/DirectorySelectionDialog";
 import { BooleanSetting, Setting } from "./Inputs";
 import { SettingSection } from "./SettingSection";
 import { useSettings } from "./context";
@@ -77,9 +78,9 @@ export const SettingsAutoIdentificationPanel: React.FC = () => {
   const intl = useIntl();
   const { general, defaults, ui, saveGeneral } = useSettings();
   const { data: scraperData, error: scraperError } = useListSceneScrapers();
-  const libraries = general.stashes ?? [];
   const rules = general.autoIdentifyLibraries ?? [];
-  const [selectedPath, setSelectedPath] = useState(libraries[0]?.path ?? "");
+  const [selectedPath, setSelectedPath] = useState(rules[0]?.path ?? "");
+  const [selectingPaths, setSelectingPaths] = useState(false);
   const [newSource, setNewSource] = useState("");
   const [editingSourceIndex, setEditingSourceIndex] = useState<number | null>(
     null
@@ -87,10 +88,10 @@ export const SettingsAutoIdentificationPanel: React.FC = () => {
   const [editingField, setEditingField] = useState(false);
 
   useEffect(() => {
-    if (!libraries.some((library) => library.path === selectedPath)) {
-      setSelectedPath(libraries[0]?.path ?? "");
+    if (!rules.some((item) => item.path === selectedPath)) {
+      setSelectedPath(rules[0]?.path ?? "");
     }
-  }, [libraries, selectedPath]);
+  }, [rules, selectedPath]);
 
   const availableSources = useMemo<SourceChoice[]>(() => {
     const stashBoxes = (general.stashBoxes ?? []).map((stashBox) => ({
@@ -140,6 +141,28 @@ export const SettingsAutoIdentificationPanel: React.FC = () => {
     saveGeneral({ autoIdentifyLibraries: nextRules });
   }
 
+  function onPathSelection(paths?: string[]) {
+    setSelectingPaths(false);
+    if (!paths) return;
+
+    const existingRules = new Map(rules.map((item) => [item.path, item]));
+    const nextRules = paths.map(
+      (path): GQL.AutoIdentifyLibraryConfigInput =>
+        existingRules.get(path) ?? {
+          path,
+          autoScan: false,
+          autoIdentify: false,
+          ignoreOrganizedScenes: false,
+          sources: [],
+        }
+    );
+    saveGeneral({ autoIdentifyLibraries: nextRules });
+    setSelectedPath(
+      paths.includes(selectedPath) ? selectedPath : (paths[0] ?? "")
+    );
+    setEditingSourceIndex(null);
+  }
+
   function addSource() {
     const choice = remainingSources.find((item) => item.id === newSource);
     if (!choice) return;
@@ -186,18 +209,24 @@ export const SettingsAutoIdentificationPanel: React.FC = () => {
           as="select"
           className="input-control"
           value={selectedPath}
-          disabled={libraries.length === 0}
+          disabled={rules.length === 0}
           onChange={(event) => {
             setSelectedPath(event.currentTarget.value);
             setEditingSourceIndex(null);
           }}
         >
-          {libraries.map((library) => (
-            <option key={library.path} value={library.path}>
-              {library.path}
+          {rules.map((item) => (
+            <option key={item.path} value={item.path}>
+              {item.path}
             </option>
           ))}
         </Form.Control>
+        <Button
+          title={intl.formatMessage({ id: "actions.select_folders" })}
+          onClick={() => setSelectingPaths(true)}
+        >
+          <Icon icon={faFolderOpen} />
+        </Button>
       </Setting>
 
       {selectedPath && (
@@ -372,6 +401,13 @@ export const SettingsAutoIdentificationPanel: React.FC = () => {
             </div>
           </div>
         </>
+      )}
+      {selectingPaths && (
+        <DirectorySelectionDialog
+          initialPaths={rules.map((item) => item.path)}
+          allowEmpty
+          onClose={onPathSelection}
+        />
       )}
     </SettingSection>
   );

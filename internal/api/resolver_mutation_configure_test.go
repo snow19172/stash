@@ -14,12 +14,14 @@ func TestValidateAutoIdentifyLibraries(t *testing.T) {
 	endpoint := "https://stash-box.example/graphql"
 
 	tests := []struct {
-		name      string
-		libraries []*config.AutoIdentifyLibraryConfig
-		wantError bool
+		name       string
+		libraries  []*config.AutoIdentifyLibraryConfig
+		stashPaths []string
+		wantError  bool
 	}{
 		{
-			name: "ordered scraper and Stash-Box sources",
+			name:       "ordered scraper and Stash-Box sources",
+			stashPaths: []string{"/library"},
 			libraries: []*config.AutoIdentifyLibraryConfig{
 				{
 					Path: "/library",
@@ -31,14 +33,39 @@ func TestValidateAutoIdentifyLibraries(t *testing.T) {
 			},
 		},
 		{
-			name: "source must be configured",
+			name:       "path nested inside a configured library",
+			stashPaths: []string{"/library"},
+			libraries: []*config.AutoIdentifyLibraryConfig{
+				{Path: "/library/nested", Sources: []*identify.Source{{Source: &scraper.Source{ScraperID: &scraperID}}}},
+			},
+		},
+		{
+			name:       "path outside configured libraries",
+			stashPaths: []string{"/library"},
+			libraries: []*config.AutoIdentifyLibraryConfig{
+				{Path: "/other", Sources: []*identify.Source{{Source: &scraper.Source{ScraperID: &scraperID}}}},
+			},
+			wantError: true,
+		},
+		{
+			name:       "sibling path with shared prefix is outside library",
+			stashPaths: []string{"/library"},
+			libraries: []*config.AutoIdentifyLibraryConfig{
+				{Path: "/library-backup", Sources: []*identify.Source{{Source: &scraper.Source{ScraperID: &scraperID}}}},
+			},
+			wantError: true,
+		},
+		{
+			name:       "source must be configured",
+			stashPaths: []string{"/library"},
 			libraries: []*config.AutoIdentifyLibraryConfig{
 				{Path: "/library", Sources: []*identify.Source{{}}},
 			},
 			wantError: true,
 		},
 		{
-			name: "source must have exactly one type",
+			name:       "source must have exactly one type",
+			stashPaths: []string{"/library"},
 			libraries: []*config.AutoIdentifyLibraryConfig{
 				{
 					Path: "/library",
@@ -53,7 +80,7 @@ func TestValidateAutoIdentifyLibraries(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateAutoIdentifyLibraries(tt.libraries)
+			err := validateAutoIdentifyLibraries(tt.libraries, tt.stashPaths)
 			if tt.wantError {
 				require.Error(t, err)
 			} else {
