@@ -75,6 +75,10 @@ type Manager struct {
 	generateSlots     chan struct{}
 	generateSlotsOnce sync.Once
 
+	// fingerprintJobs holds the latest fingerprint submission job ID per stash-box endpoint
+	fingerprintJobs      map[string]int
+	fingerprintJobsMutex sync.Mutex
+
 	fileWatcherMu sync.Mutex
 	fileWatcher   *fileWatcher
 }
