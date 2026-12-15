@@ -78,6 +78,9 @@ type Manager struct {
 	// fingerprintJobs holds the latest fingerprint submission job ID per stash-box endpoint
 	fingerprintJobs      map[string]int
 	fingerprintJobsMutex sync.Mutex
+
+	fileWatcherMu sync.Mutex
+	fileWatcher   *fileWatcher
 }
 
 var instance *Manager
@@ -416,6 +419,7 @@ func (s *Manager) GetSystemStatus() *SystemStatus {
 // Shutdown gracefully stops the manager
 func (s *Manager) Shutdown() {
 	// TODO: Each part of the manager needs to gracefully stop at some point
+	s.stopFileWatcher()
 
 	if s.StreamManager != nil {
 		s.StreamManager.Shutdown()
