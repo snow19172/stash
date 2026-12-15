@@ -5,7 +5,9 @@ import (
 
 	"github.com/stashapp/stash/internal/identify"
 	"github.com/stashapp/stash/internal/manager/config"
+	"github.com/stashapp/stash/pkg/models"
 	"github.com/stashapp/stash/pkg/scraper"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -131,16 +133,6 @@ func TestAutoScanConfigurationChanged(t *testing.T) {
 		})
 	}
 }
-package api
-
-import (
-	"testing"
-
-	"github.com/stretchr/testify/assert"
-
-	"github.com/stashapp/stash/internal/manager/config"
-	"github.com/stashapp/stash/pkg/models"
-)
 
 func TestSetVideoCodec(t *testing.T) {
 	hevc := models.GeneratedVideoCodecHevc
