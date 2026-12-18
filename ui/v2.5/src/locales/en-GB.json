@@ -74,6 +74,8 @@
     "import_from_file": "Import from file",
     "load": "Load",
     "load_filter": "Load filter",
+    "lock_field": "Lock {field}",
+    "lock_field_save_first": "Save the change to {field} before locking it again",
     "logout": "Log out",
     "make_primary": "Make Primary",
     "merge": "Merge",
@@ -158,6 +160,7 @@
     },
     "temp_disable": "Disable temporarily…",
     "temp_enable": "Enable temporarily…",
+    "unlock_field": "Unlock {field}",
     "unset": "Unset",
     "use_default": "Use default",
     "verify_files": "Verify files",
@@ -244,7 +247,7 @@
     "verb_matched": "Matched",
     "verb_scrape_all": "Scrape All",
     "verb_scrape_selected": "Scrape Selected",
-    "verb_submit_fp": "Submit {fpCount, plural, one{# Fingerprint} other{# Fingerprints}}",
+    "verb_submit_fp": "Submit Fingerprints ({fpCount, plural, one{# Scene} other{# Scenes}})",
     "verb_toggle_config": "{toggle} {configuration}",
     "verb_toggle_unmatched": "{toggle} unmatched scenes"
   },
@@ -441,6 +444,8 @@
         "description": "Directory location of plugin configuration files.",
         "heading": "Plugins path"
       },
+      "preview_codec_desc": "Video codec for generated previews and marker previews. Applies to newly generated previews; run Generate with Overwrite to regenerate existing ones.",
+      "preview_codec_head": "Preview codec",
       "preview_generation": "Preview Generation",
       "python_path": {
         "description": "Path to the python executable (not just the folder). Used for script scrapers and plugins. If blank, Python will be resolved from the environment.",
@@ -463,8 +468,14 @@
       "sprite_screenshot_size_desc": "Desired size of each sprite in pixels.",
       "sprite_screenshot_size_head": "Sprite size",
       "sqlite_location": "File location for the SQLite database (requires restart). WARNING: storing the database on a different system to where the Stash server is run from (i.e. over the network) is unsupported!",
+      "transcode_codec_desc": "Video codec for generated transcodes. Transcodes exist so the browser can play otherwise unsupported files, so pick a codec your browsers can decode. Applies to newly generated transcodes; run Generate with Overwrite to regenerate existing ones.",
+      "transcode_codec_head": "Transcode codec",
+      "transcode_skip_codecs_desc": "List of video codecs that your devices can play natively. Generating transcodes is skipped for these codecs. Use the codec names reported by ffprobe, for example h264, hevc, vp9, av1. MKV files are always transcoded. Defaults to h264; setting a list replaces this default, so include h264 if you still want it skipped.",
+      "transcode_skip_codecs_head": "Codecs that skip transcoding",
       "use_custom_sprite_interval_head": "Use custom sprite interval",
       "use_custom_sprite_interval_desc": "Enable the custom sprite interval according to the settings below.",
+      "video_codec_browser_unsupported": "This browser cannot play the selected codec, so videos generated with it will not play here.",
+      "video_codec_unavailable": "not supported by ffmpeg",
       "video_ext_desc": "Comma-delimited list of file extensions that will be identified as videos.",
       "video_ext_head": "Video extensions",
       "video_head": "Video"
@@ -1017,6 +1028,7 @@
   "details": "Details",
   "developmentVersion": "Development Version",
   "dialogs": {
+    "bulk_edit_locked_fields_warning": "{count, plural, one {# scene has} other {# scenes have}} locked fields that will not be changed.",
     "clear_o_history_confirm": "Are you sure you want to clear the O history?",
     "clear_o_history_confirm_sfw": "Are you sure you want to clear the like history?",
     "clear_play_history_confirm": "Are you sure you want to clear the play history?",
@@ -1302,6 +1314,7 @@
     "generic": "Loading…",
     "plugins": "Loading plugins…"
   },
+  "locked": "Locked",
   "login": {
     "login": "Login",
     "username": "Username",
@@ -1740,6 +1753,7 @@
     "filter_name_exists": "A filter named \"{entityName}\" already exists.",
     "generating_screenshot": "Generating screenshot…",
     "screenshot_generated": "Screenshot generated",
+    "scenes_skipped_locked": "{count, plural, one {# scene} other {# scenes}} skipped ({field} locked)",
     "image_index_too_large": "Error: Image index is larger than the number of images in the Gallery",
     "merged_performers": "Merged performers",
     "merged_scenes": "Merged scenes",
